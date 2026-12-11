@@ -12,6 +12,8 @@ interface Env {
 
 const MAX_BODY_BYTES = 8 * 1024 * 1024
 const MAX_TEXT_CHARS = 20_000
+// Free, vision capable first; the last one is a very cheap paid model for when the free tier is rate limited.
+const DEFAULT_OPENROUTER_MODELS = 'meta/muse-ember-1.1:free,openrouter/free,google/gemini-2.5-flash-lite'
 const PROVIDER_TIMEOUT_MS = 40_000
 
 const RequestSchema = z.object({
@@ -160,18 +162,23 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
 
   const providers: Array<{ name: string; run: () => Promise<string> }> = []
   if (env.OPENROUTER_API_KEY) {
-    const model = env.OPENROUTER_MODEL ?? 'google/gemini-2.0-flash-001'
-    providers.push({
-      name: `openrouter:${model}`,
-      run: () =>
-        chatCompletion(
-          'https://openrouter.ai/api/v1/chat/completions',
-          env.OPENROUTER_API_KEY!,
-          model,
-          openAiParts(documents, userRequest),
-          { 'X-Title': 'VisaGate' },
-        ),
-    })
+    const models = (env.OPENROUTER_MODEL ?? DEFAULT_OPENROUTER_MODELS)
+      .split(',')
+      .map((m) => m.trim())
+      .filter(Boolean)
+    for (const model of models) {
+      providers.push({
+        name: `openrouter:${model}`,
+        run: () =>
+          chatCompletion(
+            'https://openrouter.ai/api/v1/chat/completions',
+            env.OPENROUTER_API_KEY!,
+            model,
+            openAiParts(documents, userRequest),
+            { 'X-Title': 'VisaGate' },
+          ),
+      })
+    }
   }
   if (env.GEMINI_API_KEY) {
     const model = env.GEMINI_MODEL ?? 'gemini-2.5-flash'

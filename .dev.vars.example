@@ -3,7 +3,8 @@
 
 # Recommended primary: OpenRouter (supports free & paid vision + text models behind 1 API)
 OPENROUTER_API_KEY=
-OPENROUTER_MODEL=google/gemini-2.0-flash-001
+# Comma separated, tried in order. Leave empty to use the default chain (free vision models first, cheap paid model last).
+OPENROUTER_MODEL=meta/muse-ember-1.1:free,openrouter/free,google/gemini-2.5-flash-lite
 
 # Optional direct providers (used automatically if OPENROUTER_API_KEY is unset or fails)
 GEMINI_API_KEY=

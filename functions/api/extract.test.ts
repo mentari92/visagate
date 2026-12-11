@@ -36,13 +36,30 @@ describe('POST /api/extract', () => {
     })
     vi.stubGlobal('fetch', fetchMock)
 
-    const res = await call({ OPENROUTER_API_KEY: 'k1', DEEPSEEK_API_KEY: 'k2' })
+    const res = await call({ OPENROUTER_API_KEY: 'k1', OPENROUTER_MODEL: 'one/model', DEEPSEEK_API_KEY: 'k2' })
     const body = (await res.json()) as { provider: string; packet: { applicantName: string } }
 
     expect(res.status).toBe(200)
     expect(body.provider).toBe('deepseek:deepseek-chat')
     expect(body.packet.applicantName).toBe('Meera Nair')
     expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('tries each OpenRouter model in order when one is rate limited', async () => {
+    const models: string[] = []
+    const fetchMock = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      const model = JSON.parse(String(init?.body)).model as string
+      models.push(model)
+      return model === 'free/one:free' ? new Response('rate limited', { status: 429 }) : openAiReply(JSON.stringify(validPacket))
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await call({ OPENROUTER_API_KEY: 'k', OPENROUTER_MODEL: 'free/one:free, paid/two' })
+    const body = (await res.json()) as { provider: string }
+
+    expect(res.status).toBe(200)
+    expect(models).toEqual(['free/one:free', 'paid/two'])
+    expect(body.provider).toBe('openrouter:paid/two')
   })
 
   it('never sends scans or PDFs to text-only providers', async () => {

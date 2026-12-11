@@ -57,7 +57,7 @@ The design lives in `design/visagate.pen` (open it with [pen.dev](https://pen.de
 | S8 | Schema invalid AI output is treated as a failure | pass |
 | S9 | A scanned document is never guessed when no AI is available | pass |
 
-Plus 4 timeline tests (columns of the gap night, the short leave letter, the unbooked city, the funds bar) and 3 tests of `/api/extract` (provider fallthrough, scans never sent to text only models).
+Plus 4 timeline tests (columns of the gap night, the short leave letter, the unbooked city, the funds bar) and 4 tests of `/api/extract` (provider fallthrough, model chain, scans never sent to text only models).
 
 ## Run locally
 
@@ -68,7 +68,7 @@ cp .dev.vars.example .dev.vars   # add at least one provider key
 npm run dev:pages    # UI and /api/extract on Cloudflare Pages Functions
 ```
 
-Provider order: OpenRouter, Gemini, DeepSeek, Groq. The last two are text only and are skipped when the packet contains a scan or PDF. Keys live only in server side variables (`.dev.vars` locally, Pages settings in production).
+Provider order: OpenRouter, Gemini, DeepSeek, Groq. The last two are text only and are skipped when the packet contains a scan or PDF. OpenRouter tries a comma separated list of models in order; the default is `meta/muse-ember-1.1:free`, then `openrouter/free`, then the cheap paid `google/gemini-2.5-flash-lite`, so a rate limited free model never blocks a user. Keys live only in server side variables (`.dev.vars` locally, Pages settings in production).
 
 ## Deploy
 
