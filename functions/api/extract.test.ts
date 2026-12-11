@@ -1,0 +1,64 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { extractPacketDeterministically } from '../../src/core/local-extractor'
+import { SAMPLE_PRESETS } from '../../src/core/samples'
+import type { DocumentInput } from '../../src/core/schemas'
+import { onRequestPost } from './extract'
+
+type Ctx = Parameters<typeof onRequestPost>[0]
+
+const docs = SAMPLE_PRESETS[1].documents
+const validPacket = extractPacketDeterministically(docs)
+
+const call = (env: Record<string, string>, documents: DocumentInput[] = docs) =>
+  onRequestPost({
+    request: new Request('http://localhost/api/extract', {
+      method: 'POST',
+      body: JSON.stringify({ documents, userRequest: 'audit' }),
+    }),
+    env,
+  } as unknown as Ctx)
+
+const openAiReply = (content: string) =>
+  new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 })
+
+afterEach(() => vi.unstubAllGlobals())
+
+describe('POST /api/extract', () => {
+  it('returns 503 when no provider is configured', async () => {
+    const res = await call({})
+    expect(res.status).toBe(503)
+  })
+
+  it('falls through a provider that returns schema-invalid JSON to the next one', async () => {
+    const fetchMock = vi.fn(async (url: string | URL | Request) => {
+      if (String(url).includes('openrouter.ai')) return openAiReply('{"hotels":"nope"}')
+      return openAiReply('```json\n' + JSON.stringify(validPacket) + '\n```')
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const res = await call({ OPENROUTER_API_KEY: 'k1', DEEPSEEK_API_KEY: 'k2' })
+    const body = (await res.json()) as { provider: string; packet: { applicantName: string } }
+
+    expect(res.status).toBe(200)
+    expect(body.provider).toBe('deepseek:deepseek-chat')
+    expect(body.packet.applicantName).toBe('Meera Nair')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('never sends scans or PDFs to text-only providers', async () => {
+    const fetchMock = vi.fn(async () => openAiReply('{}'))
+    vi.stubGlobal('fetch', fetchMock)
+    const scan: DocumentInput = {
+      id: 's',
+      type: 'bank_statement',
+      filename: 'scan.jpg',
+      mimeType: 'image/jpeg',
+      base64Data: 'AAAA',
+    }
+
+    const res = await call({ DEEPSEEK_API_KEY: 'k', GROQ_API_KEY: 'k' }, [scan])
+
+    expect(res.status).toBe(503)
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+})

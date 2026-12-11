@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:pages": "wrangler pages dev dist",
-    "build": "tsc -b && vite build",
+    "dev:pages": "vite build && wrangler pages dev dist",
+    "build": "tsc -b && tsc -p functions/tsconfig.json && vite build",
     "test": "vitest run",
     "eval": "vitest run src/core/eval.test.ts",
     "lint": "oxlint",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "typecheck:functions": "tsc -p functions/tsconfig.json",
+    "deploy": "vite build && wrangler pages deploy dist"
   },
   "dependencies": {
     "lucide-react": "^1.90.0",
@@ -29,6 +31,7 @@
     "tailwindcss": "^4.3.5",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
   }
 }
