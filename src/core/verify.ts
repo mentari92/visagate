@@ -18,7 +18,7 @@ const collapseDigitGroups = (s: string) => s.replace(/(?<=\d)[,\s](?=\d)/g, '')
  *
  * - Evidence quotes not found verbatim in any source text are flagged.
  * - A bank closing balance whose integer part never appears in the bank statement text
- *   is rejected outright (value nulled, marked unreadable) — this is what stops a model
+ *   is rejected outright (value nulled, marked unreadable). This is what stops a model
  *   from "filling in" blurred digits.
  */
 export function verifyExtractionAgainstSources(
@@ -61,7 +61,7 @@ export function verifyExtractionAgainstSources(
     const digits = String(Math.trunc(Math.abs(bank.closingBalance)))
     if (!bankText.includes(digits)) {
       flags.push(
-        `Bank statement: extracted balance ${bank.closingBalance} does not appear in the source text — rejected`,
+        `Bank statement: extracted balance ${bank.closingBalance} does not appear in the source text, so it was rejected`,
       )
       bank.rawBalanceText = `AI-extracted ${bank.closingBalance} ${bank.currency ?? ''} rejected: digits not present in source`.trim()
       bank.closingBalance = null

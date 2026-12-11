@@ -12,11 +12,11 @@ const DAILY_FUNDS_GUIDELINE: Record<
   DestinationRegion,
   { currency: string; perDay: number; label: string }
 > = {
-  schengen: { currency: 'EUR', perDay: 100, label: 'Schengen guideline (€100/day)' },
-  uk: { currency: 'GBP', perDay: 100, label: 'UK visitor guideline (£100/day)' },
-  japan: { currency: 'JPY', perDay: 15000, label: 'Japan visitor guideline (¥15,000/day)' },
-  us: { currency: 'USD', perDay: 150, label: 'US visitor guideline ($150/day)' },
-  other: { currency: 'EUR', perDay: 100, label: 'Standard international guideline (€100/day)' },
+  schengen: { currency: 'EUR', perDay: 100, label: 'Schengen guideline (€100 a day)' },
+  uk: { currency: 'GBP', perDay: 100, label: 'UK visitor guideline (£100 a day)' },
+  japan: { currency: 'JPY', perDay: 15000, label: 'Japan visitor guideline (¥15,000 a day)' },
+  us: { currency: 'USD', perDay: 150, label: 'US visitor guideline ($150 a day)' },
+  other: { currency: 'EUR', perDay: 100, label: 'standard international guideline (€100 a day)' },
 }
 
 export function getRegionGuideline(region: DestinationRegion) {
@@ -84,11 +84,11 @@ export function runSelfVerification(packet: ExtractedPacket): SelfVerificationRe
     }
   }
 
-  checkBlock('Flight PNR', packet.flight)
-  packet.hotels.forEach((h, i) => checkBlock(`Hotel #${i + 1} (${h.city})`, h))
-  checkBlock('Employer Leave / NOC', packet.leaveLetter)
-  checkBlock('Cover Letter', packet.coverLetter)
-  checkBlock('Bank Statement', packet.bankStatement)
+  checkBlock('Flight', packet.flight)
+  packet.hotels.forEach((h, i) => checkBlock(`Hotel ${i + 1} (${h.city})`, h))
+  checkBlock('Employer leave letter', packet.leaveLetter)
+  checkBlock('Cover letter', packet.coverLetter)
+  checkBlock('Bank statement', packet.bankStatement)
 
   return {
     checkedFields,
@@ -97,6 +97,8 @@ export function runSelfVerification(packet: ExtractedPacket): SelfVerificationRe
     passed: lowConfidenceFlags.length === 0,
   }
 }
+
+const plural = (n: number, one: string, many: string) => (n === 1 ? one : many)
 
 export function runDeterministicCrossCheck(
   packet: ExtractedPacket,
@@ -118,7 +120,7 @@ export function runDeterministicCrossCheck(
     packet.flight?.arrivalDateHome ?? packet.flight?.returnDate,
   )
 
-  // 1. Accommodation Gap Night Check
+  // 1. Accommodation: every night between departure and return needs a bed
   if (departDate && returnDate && tripNights > 0) {
     const coveredNights = new Set<string>()
     for (const hotel of packet.hotels) {
@@ -140,41 +142,38 @@ export function runDeterministicCrossCheck(
     }
 
     if (gapNights.length > 0) {
-      const gapRanges = gapNights.map((n) => {
-        const d = parseIsoDateUtc(n)!
-        return `${n} -> ${formatIsoDateUtc(addDaysUtc(d, 1))}`
-      })
+      const n = gapNights.length
       findings.push({
         id: 'gap-night',
         severity: 'red_flag',
         category: 'accommodation',
-        title: `Accommodation gap detected (${gapNights.length} uncovered night${gapNights.length > 1 ? 's' : ''})`,
-        detail: `Flight itinerary spans ${tripNights} nights (${packet.flight?.departDate} to ${packet.flight?.returnDate}), but hotel bookings do not cover: ${gapRanges.join(', ')}. Consulates routinely reject Schengen/visitor applications with unexplained overnight gaps.`,
+        title: n === 1 ? 'One night has no hotel' : `${n} nights have no hotel`,
+        detail: `Your flights cover ${packet.flight?.departDate} to ${packet.flight?.returnDate} (${tripNights} nights), but no hotel is booked for the ${plural(n, 'night', 'nights')} of ${gapNights.join(', ')}. Consulates often refuse applications with an unexplained night.`,
         evidence: [
           ...(packet.flight?.evidence ? [`Flight: ${packet.flight.evidence}`] : []),
           ...packet.hotels.map((h) => `Hotel (${h.city}): ${h.evidence}`),
         ],
-        suggestedAction:
-          'Extend one hotel booking or attach a confirmed overnight train/flight reservation covering the missing night(s).',
+        suggestedAction: `Extend one booking, or attach a confirmed overnight train or flight for ${plural(n, 'that night', 'those nights')}.`,
       })
 
       const firstHotel = packet.hotels[0]
       drafts.push({
         id: 'draft-hotel-gap',
         recipientType: 'hotel',
-        title: `Hotel Extension Request (${firstHotel?.hotelName ?? 'Accommodation'})`,
-        subject: `Booking Modification Request — Add Night ${gapNights[0]} (${packet.applicantName ?? 'Applicant'})`,
-        body: `Dear ${firstHotel?.hotelName ?? 'Reservations Team'},\n\nI hold a confirmed reservation under ${packet.applicantName ?? 'my name'} (${firstHotel?.checkIn ?? ''} to ${firstHotel?.checkOut ?? ''}).\n\nTo ensure continuous accommodation coverage for my visa application, could you please extend my booking to cover the night of ${gapNights.join(', ')} and issue an updated confirmation letter showing the full guest name matching my passport (${packet.passportNumber ?? 'on file'})?\n\nThank you for your assistance.\nBest regards,\n${packet.applicantName ?? 'Applicant'}`,
+        title: 'Hotel',
+        recipient: firstHotel?.hotelName ?? 'Reservations team',
+        subject: `Please add the ${plural(n, 'night', 'nights')} of ${gapNights.join(', ')} to my booking`,
+        body: `Dear ${firstHotel?.hotelName ?? 'Reservations Team'},\n\nI hold a confirmed reservation under the name ${packet.applicantName ?? 'on file'}, from ${firstHotel?.checkIn ?? ''} to ${firstHotel?.checkOut ?? ''}.\n\nFor my visa application I need accommodation that covers every night of my trip. Could you extend my booking to include the ${plural(n, 'night', 'nights')} of ${gapNights.join(', ')}, and send me an updated confirmation letter with my name exactly as it appears on my passport (${packet.passportNumber ?? 'number on file'})?\n\nThank you for your help.\n\n${packet.applicantName ?? 'Applicant'}`,
       })
     } else {
       findings.push({
         id: 'accommodation-pass',
         severity: 'pass',
         category: 'accommodation',
-        title: `All ${tripNights} trip nights covered by accommodation`,
-        detail: `Hotel bookings continuously cover ${packet.flight?.departDate} through ${packet.flight?.returnDate} with 0 gap nights.`,
+        title: 'Every night has a hotel',
+        detail: `Your hotel bookings cover all ${tripNights} nights from ${packet.flight?.departDate} to ${packet.flight?.returnDate}.`,
         evidence: packet.hotels.map((h) => `${h.hotelName} (${h.checkIn} to ${h.checkOut})`),
-        suggestedAction: 'No change required.',
+        suggestedAction: 'Nothing to change.',
       })
     }
   } else {
@@ -182,14 +181,14 @@ export function runDeterministicCrossCheck(
       id: 'flight-missing-dates',
       severity: 'manual_check',
       category: 'accommodation',
-      title: 'Flight dates incomplete or unreadable',
-      detail: 'Could not determine exact departure and return dates from the flight reservation.',
+      title: 'The flight dates are missing or unreadable',
+      detail: 'VisaGate could not find the departure and return dates in the flight reservation.',
       evidence: packet.flight?.evidence ? [packet.flight.evidence] : [],
-      suggestedAction: 'Upload a clearer flight PNR or verify dates manually.',
+      suggestedAction: 'Upload a clearer flight reservation, or check the dates yourself.',
     })
   }
 
-  // 2. Employer NOC / Leave Letter Coverage Check
+  // 2. Employer leave letter must cover departure through landing back home
   if (packet.leaveLetter && departDate && arrivalHome) {
     const leaveStart = parseIsoDateUtc(packet.leaveLetter.approvedStart)
     const leaveEnd = parseIsoDateUtc(packet.leaveLetter.approvedEnd)
@@ -201,37 +200,41 @@ export function runDeterministicCrossCheck(
           id: 'leave-mismatch',
           severity: 'red_flag',
           category: 'leave',
-          title: `Employer leave letter does not cover full travel window`,
-          detail: `Approved leave is ${packet.leaveLetter.approvedStart} to ${packet.leaveLetter.approvedEnd}, but return travel concludes on ${formatIsoDateUtc(arrivalHome)}${endsEarlyDays > 0 ? ` (${endsEarlyDays} day${endsEarlyDays > 1 ? 's' : ''} past approved leave)` : ''}.`,
+          title:
+            endsEarlyDays > 0
+              ? `Your leave letter stops ${endsEarlyDays} ${plural(endsEarlyDays, 'day', 'days')} early`
+              : 'Your leave letter starts after you leave',
+          detail: `Leave is approved from ${packet.leaveLetter.approvedStart} to ${packet.leaveLetter.approvedEnd}. You fly out on ${packet.flight?.departDate} and land back on ${formatIsoDateUtc(arrivalHome)}.`,
           evidence: [
-            `Leave Letter: ${packet.leaveLetter.evidence}`,
+            `Leave letter: ${packet.leaveLetter.evidence}`,
             ...(packet.flight?.evidence ? [`Flight: ${packet.flight.evidence}`] : []),
           ],
-          suggestedAction: `Request an amended NOC / leave letter from ${packet.leaveLetter.companyName ?? 'HR'} covering at least ${packet.flight?.departDate} to ${formatIsoDateUtc(arrivalHome)}.`,
+          suggestedAction: `Ask ${packet.leaveLetter.companyName ?? 'your employer'} for a new letter covering ${packet.flight?.departDate} to ${formatIsoDateUtc(arrivalHome)}.`,
         })
 
         drafts.push({
           id: 'draft-hr-leave',
           recipientType: 'employer',
-          title: `HR Leave / NOC Amendment Request (${packet.leaveLetter.companyName ?? 'Employer'})`,
-          subject: `Request for Updated Visa NOC / Leave Dates (${packet.applicantName ?? 'Employee'})`,
-          body: `Hi HR Team at ${packet.leaveLetter.companyName ?? 'Company'},\n\nThank you for issuing my No Objection Certificate for my upcoming trip. While reviewing my visa packet before submission, I noticed my return flight arrives on ${formatIsoDateUtc(arrivalHome)}, whereas my current leave letter ends on ${packet.leaveLetter.approvedEnd}.\n\nCould you please issue an updated NOC reflecting approved leave from ${packet.flight?.departDate} through ${formatIsoDateUtc(arrivalHome)} (returning to office on ${formatIsoDateUtc(addDaysUtc(arrivalHome, 1))}) so all embassy documents match exactly?\n\nThank you,\n${packet.applicantName ?? 'Employee'}`,
+          title: 'Employer HR',
+          recipient: packet.leaveLetter.companyName ?? 'Your employer',
+          subject: 'Please issue an updated leave letter for my visa application',
+          body: `Hi ${packet.leaveLetter.companyName ?? 'HR'} team,\n\nThank you for the no objection letter for my trip. While checking my visa packet I noticed my return flight lands on ${formatIsoDateUtc(arrivalHome)}, but the letter ends on ${packet.leaveLetter.approvedEnd}.\n\nCould you issue an updated letter that approves my leave from ${packet.flight?.departDate} through ${formatIsoDateUtc(arrivalHome)}, with my return to the office on ${formatIsoDateUtc(addDaysUtc(arrivalHome, 1))}? The dates need to match the rest of my embassy documents exactly.\n\nThank you,\n\n${packet.applicantName ?? 'Employee'}`,
         })
       } else {
         findings.push({
           id: 'leave-pass',
           severity: 'pass',
           category: 'leave',
-          title: 'Employer leave letter fully covers flight window',
-          detail: `Approved leave (${packet.leaveLetter.approvedStart} to ${packet.leaveLetter.approvedEnd}) covers departure (${packet.flight?.departDate}) and return (${formatIsoDateUtc(arrivalHome)}).`,
+          title: 'Your leave letter covers the whole trip',
+          detail: `Approved leave (${packet.leaveLetter.approvedStart} to ${packet.leaveLetter.approvedEnd}) covers the day you leave (${packet.flight?.departDate}) and the day you land back (${formatIsoDateUtc(arrivalHome)}).`,
           evidence: [packet.leaveLetter.evidence],
-          suggestedAction: 'No change required.',
+          suggestedAction: 'Nothing to change.',
         })
       }
     }
   }
 
-  // 3. Name Consistency Across Documents
+  // 3. The applicant's name should read the same on every document
   const canonicalName =
     packet.applicantName ??
     packet.coverLetter?.applicantName ??
@@ -247,43 +250,44 @@ export function runDeterministicCrossCheck(
     const compareName = (label: string, value: string | null | undefined, ev?: string) => {
       if (!value) return
       if (normalizeName(value) !== normCanonical) {
-        discrepancies.push(`${label}: "${value}" vs Passport/Primary "${canonicalName}"`)
+        discrepancies.push(`The ${label} says "${value}"`)
         if (ev) evidence.push(`${label}: ${ev}`)
       }
     }
 
-    compareName('Flight PNR', packet.flight?.passengerName, packet.flight?.evidence)
+    compareName('flight ticket', packet.flight?.passengerName, packet.flight?.evidence)
     packet.hotels.forEach((h, i) =>
-      compareName(`Hotel #${i + 1}`, h.guestName, h.evidence),
+      compareName(`hotel booking ${i + 1}`, h.guestName, h.evidence),
     )
-    compareName('Leave Letter', packet.leaveLetter?.employeeName, packet.leaveLetter?.evidence)
-    compareName('Bank Statement', packet.bankStatement?.accountHolder, packet.bankStatement?.evidence)
+    compareName('leave letter', packet.leaveLetter?.employeeName, packet.leaveLetter?.evidence)
+    compareName('bank statement', packet.bankStatement?.accountHolder, packet.bankStatement?.evidence)
 
     if (discrepancies.length > 0) {
+      const n = discrepancies.length
       findings.push({
         id: 'name-mismatch',
         severity: 'warning',
         category: 'identity',
-        title: `Applicant name mismatch across ${discrepancies.length} document${discrepancies.length > 1 ? 's' : ''}`,
-        detail: `${discrepancies.join('; ')}. Missing middle names or spelling differences can trigger manual consular review.`,
+        title: `Your name differs on ${n} ${plural(n, 'document', 'documents')}`,
+        detail: `${discrepancies.join('. ')}. Your passport and cover letter say "${canonicalName}". A missing middle name can trigger a manual review.`,
         evidence,
         suggestedAction:
-          'Add a brief one-line name clarification in the cover letter or ask the airline/booking agent to match the full passport name.',
+          'Add one line to the cover letter explaining the name, or ask the airline to match your passport.',
       })
     } else {
       findings.push({
         id: 'name-pass',
         severity: 'pass',
         category: 'identity',
-        title: 'Applicant name is consistent across all documents',
-        detail: `All extracted documents match "${canonicalName}".`,
+        title: 'Your name matches on every document',
+        detail: `Every document reads "${canonicalName}".`,
         evidence: [],
-        suggestedAction: 'No change required.',
+        suggestedAction: 'Nothing to change.',
       })
     }
   }
 
-  // 4. Cover Letter Mentioned Cities vs Bookings
+  // 4. Every city in the cover letter needs a hotel or a flight behind it
   if (packet.coverLetter && packet.coverLetter.mentionedCities.length > 0) {
     const bookedText = [
       ...packet.hotels.map((h) => h.city.toLowerCase()),
@@ -296,40 +300,43 @@ export function runDeterministicCrossCheck(
     )
 
     if (unbookedCities.length > 0) {
+      const list = unbookedCities.join(', ')
+      const many = unbookedCities.length > 1
       findings.push({
         id: 'route-unbooked-city',
         severity: 'red_flag',
         category: 'itinerary',
-        title: `Cover letter mentions unbooked cit${unbookedCities.length > 1 ? 'ies' : 'y'}: ${unbookedCities.join(', ')}`,
-        detail: `The cover letter states plans to visit ${unbookedCities.join(', ')}, but no hotel booking or flight segment mentions ${unbookedCities.join(', ')}.`,
+        title: `${list} ${many ? 'are' : 'is'} in the cover letter but not in your bookings`,
+        detail: `You say you will visit ${list}. No hotel or flight mentions ${many ? 'them' : 'it'}.`,
         evidence: [
-          `Cover Letter: ${packet.coverLetter.evidence}`,
-          ...packet.hotels.map((h) => `Booked City: ${h.city} (${h.checkIn} to ${h.checkOut})`),
+          `Cover letter: ${packet.coverLetter.evidence}`,
+          ...packet.hotels.map((h) => `Booked city: ${h.city} (${h.checkIn} to ${h.checkOut})`),
         ],
-        suggestedAction: `Either attach day-trip/transport proof for ${unbookedCities.join(', ')} or update the cover letter to match confirmed bookings.`,
+        suggestedAction: `Add proof of a day trip, or take ${list} out of the cover letter.`,
       })
 
       drafts.push({
         id: 'draft-cover-letter',
         recipientType: 'embassy_cover_letter',
-        title: 'Revised Embassy Cover Letter (Aligned Itinerary)',
-        subject: `Visa Cover Letter — ${packet.applicantName ?? 'Applicant'} (${packet.passportNumber ?? 'Passport'})`,
-        body: `To the Visa Officer,\n\nI, ${packet.applicantName ?? 'Applicant'} (Passport No. ${packet.passportNumber ?? 'N/A'}), am applying for a tourist visa for my trip from ${packet.flight?.departDate ?? ''} to ${packet.flight?.returnDate ?? ''}.\n\nConfirmed Accommodation:\n${packet.hotels.map((h) => `- ${h.city}: ${h.hotelName} (${h.checkIn} to ${h.checkOut})`).join('\n')}\n\nNote on itinerary & documents: All overnight stays match my flight reservations (${packet.flight?.pnr ?? 'PNR attached'}).${unbookedCities.length > 0 ? ` Any visit to ${unbookedCities.join(', ')} is planned strictly as a same-day excursion without overnight stay.` : ''} My employer (${packet.leaveLetter?.companyName ?? 'Employer'}) has approved my leave for the full trip duration.\n\nSincerely,\n${packet.applicantName ?? 'Applicant'}`,
+        title: 'Embassy cover letter',
+        recipient: 'The visa officer',
+        subject: `Visa cover letter for ${packet.applicantName ?? 'the applicant'} (${packet.passportNumber ?? 'passport number'})`,
+        body: `To the Visa Officer,\n\nI, ${packet.applicantName ?? 'the applicant'} (passport number ${packet.passportNumber ?? 'on file'}), am applying for a tourist visa for my trip from ${packet.flight?.departDate ?? ''} to ${packet.flight?.returnDate ?? ''}.\n\nConfirmed accommodation:\n${packet.hotels.map((h) => `${h.city}: ${h.hotelName} (${h.checkIn} to ${h.checkOut})`).join('\n')}\n\nEvery night of my stay matches my flight reservation (${packet.flight?.pnr ?? 'attached'}). Any visit to ${list} is planned as a same day excursion with no overnight stay. My employer (${packet.leaveLetter?.companyName ?? 'employer'}) has approved my leave for the full length of the trip.\n\nSincerely,\n\n${packet.applicantName ?? 'Applicant'}`,
       })
     } else {
       findings.push({
         id: 'route-pass',
         severity: 'pass',
         category: 'itinerary',
-        title: 'Cover letter itinerary matches confirmed bookings',
-        detail: `All cities mentioned in the cover letter (${packet.coverLetter.mentionedCities.join(', ')}) have matching hotel/flight evidence.`,
+        title: 'Your cover letter matches your bookings',
+        detail: `Every city in the cover letter (${packet.coverLetter.mentionedCities.join(', ')}) has a hotel or flight behind it.`,
         evidence: [packet.coverLetter.evidence],
-        suggestedAction: 'No change required.',
+        suggestedAction: 'Nothing to change.',
       })
     }
   }
 
-  // 5. Financial Sufficiency & Anti-Hallucination Guardrail
+  // 5. Funds, with a guardrail: a blurred balance is never guessed
   const guideline = getRegionGuideline(packet.destinationRegion)
   if (packet.bankStatement) {
     if (
@@ -341,26 +348,27 @@ export function runDeterministicCrossCheck(
         id: 'bank-unreadable',
         severity: 'manual_check',
         category: 'finances',
-        title: 'Bank closing balance unreadable — Needs Manual Check',
-        detail: `Guardrail triggered: the bank statement balance appears blurred or partially masked (${packet.bankStatement.rawBalanceText ?? 'unreadable'}). VisaGate refuses to guess financial figures. Enter the verified closing balance below and click Re-run Cross-Check.`,
+        title: 'The bank balance could not be read',
+        detail: `The balance on the statement is blurred or masked (${packet.bankStatement.rawBalanceText ?? 'unreadable'}). VisaGate will not guess money.`,
         evidence: [packet.bankStatement.evidence],
         suggestedAction:
-          'Inspect your original bank statement PDF, type the exact closing balance, and click Re-run Cross-Check.',
+          'Read the exact figure off your original statement and enter it here.',
         fieldKey: 'bankStatement.closingBalance',
       })
     } else if (fxQuote) {
       const requiredAmount = Math.max(1, tripNights) * guideline.perDay
       const sufficient = fxQuote.convertedAmount >= requiredAmount
+      const conversion = `${fxQuote.originalAmount.toLocaleString()} ${fxQuote.from} is about ${fxQuote.convertedAmount.toLocaleString()} ${fxQuote.to} (rate ${fxQuote.rate} from ${fxQuote.source}, ${fxQuote.date})`
       if (!sufficient) {
         findings.push({
           id: 'bank-insufficient',
           severity: 'red_flag',
           category: 'finances',
-          title: `Bank balance below recommended ${guideline.label}`,
-          detail: `Closing balance ${fxQuote.originalAmount.toLocaleString()} ${fxQuote.from} converts to ${fxQuote.convertedAmount.toLocaleString()} ${fxQuote.to} (rate ${fxQuote.rate} via ${fxQuote.source}, ${fxQuote.date}), below the ${requiredAmount.toLocaleString()} ${guideline.currency} guideline for ${tripNights} nights.`,
+          title: 'Your balance is below the daily funds guideline',
+          detail: `${conversion}. The ${guideline.label} asks for ${requiredAmount.toLocaleString()} ${guideline.currency} for ${tripNights} nights.`,
           evidence: [packet.bankStatement.evidence],
           suggestedAction:
-            'Attach an additional liquid savings statement or sponsorship letter before submitting.',
+            'Attach another savings statement or a sponsorship letter before you submit.',
         })
       } else {
         findings.push({
@@ -368,13 +376,13 @@ export function runDeterministicCrossCheck(
           severity: fxQuote.degraded ? 'warning' : 'pass',
           category: 'finances',
           title: fxQuote.degraded
-            ? 'Bank balance passes (verified via fallback FX rate)'
-            : `Bank balance meets ${guideline.label}`,
-          detail: `${fxQuote.originalAmount.toLocaleString()} ${fxQuote.from} = ${fxQuote.convertedAmount.toLocaleString()} ${fxQuote.to} (rate ${fxQuote.rate} via ${fxQuote.source}, ${fxQuote.date}) — exceeds minimum ${requiredAmount.toLocaleString()} ${guideline.currency} for ${tripNights} nights.${fxQuote.warning ? ` ${fxQuote.warning}` : ''}`,
+            ? 'Your balance passes, using a backup exchange rate'
+            : 'Your balance meets the daily funds guideline',
+          detail: `${conversion}. The ${guideline.label} asks for ${requiredAmount.toLocaleString()} ${guideline.currency} for ${tripNights} nights.${fxQuote.warning ? ` ${fxQuote.warning}` : ''}`,
           evidence: [packet.bankStatement.evidence],
           suggestedAction: fxQuote.degraded
-            ? 'Double-check live FX rate when network recovers.'
-            : 'No change required.',
+            ? 'Check the live rate again when the exchange rate service is back.'
+            : 'Nothing to change.',
         })
       }
     }

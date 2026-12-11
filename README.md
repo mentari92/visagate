@@ -1,67 +1,74 @@
 # VisaGate
 
-Pre-submission visa document audit agent. Upload (or load a sample of) a visa packet — flight PNR, hotel bookings, employer leave letter, cover letter, bank statement — and VisaGate plans the audit, extracts evidence-backed facts with AI, verifies them against the sources, converts the bank balance with live FX, cross-checks everything in code, and drafts the fix emails. Nothing is exported until the applicant approves.
+Find the gap before the consulate does. VisaGate lines up a visa packet (flight, hotel bookings, employer leave letter, cover letter, bank statement) on one timeline, checks names, cities and money, converts the bank balance with live exchange rates, and drafts the emails that fix what it finds. Nothing is copied or exported until the applicant approves.
 
-Hackathon track: **PS-04 · Open innovation**.
+Hackathon track: PS-04, Open innovation.
+
+Live: https://visagate.mentarich.com (backup: https://visagate-5z4.pages.dev)
 
 ## Try it
 
-No login. Click **Sample A / B / C** to load a packet and run the agent in one click, or paste/upload your own documents (TXT, PDF, JPG, PNG).
+No login. Run Sample A, B or C from the page, or paste or upload your own documents (TXT, PDF, JPG, PNG).
 
 | Sample | What it shows |
 |---|---|
-| A — Schengen, 3 red flags + blurred bank | gap night, leave letter 3 days short, name mismatch, unbooked Brussels, **Needs Manual Check** on a blurred balance → enter the balance → instant re-run |
-| B — Clean packet | 0 findings, `READY TO SUBMIT`, 100/100, live INR→EUR check |
-| C — Jakarta → Paris | live IDR→EUR conversion, insufficient-funds red flag |
+| A, Schengen trip with problems | a night with no hotel, a leave letter 3 days short, a missing middle name, an unbooked Brussels, and a blurred balance the agent will not guess. Enter the balance and the check runs again instantly |
+| B, A clean packet | nothing to fix |
+| C, Jakarta to Paris | IDR converted to EUR through frankfurter.dev, funds below the daily guideline |
 
-Toggles in the UI simulate an **FX API outage** and an **AI extractor outage** so the recovery paths can be seen live.
+Two switches on the page pretend the exchange rate service or the AI reading step has failed, so the recovery paths can be seen live. The page itself is available in English, Bahasa Indonesia and Hindi. Findings and the emails stay in English because they are meant for hotels, employers and embassies.
 
 ## How the agent works
 
 ```
-plan → extract → self-verify → FX → cross-check → (human confirmation gate) → export
+plan, read, check its own reading, convert the balance, compare everything, approval gate, export
 ```
 
 | Step | Tool | Notes |
 |---|---|---|
-| Extract | AI (OpenRouter / Gemini / DeepSeek / Groq via `functions/api/extract.ts`), zod-validated | falls back to a deterministic parser if the AI is down, unconfigured, or returns schema-invalid output |
-| Self-verify | `src/core/verify.ts` | evidence quotes must appear in the source text; a bank balance whose digits are not in the statement is **rejected** (stops a model from "filling in" blurred digits) |
-| FX | [frankfurter.dev](https://frankfurter.dev) | API converts the amount (the unit rate is too coarse for INR/IDR); on failure a clearly marked `degraded` reference rate is used |
-| Cross-check | `src/core/rule-engine.ts` | dates, names, cities, leave coverage and funds are computed in TypeScript, never by the model |
-| Gate | `ResultPanel` | copy / download stay disabled until the applicant approves |
+| Read | AI (OpenRouter, Gemini, DeepSeek or Groq through `functions/api/extract.ts`), validated with zod | falls back to a deterministic parser when the AI is down, unconfigured, or returns output that fails the schema |
+| Check its own reading | `src/core/verify.ts` | evidence quotes must appear in the source text. A balance whose digits are not in the statement is rejected, which stops a model from filling in blurred digits |
+| Convert | [frankfurter.dev](https://frankfurter.dev) | the API converts the amount, because its unit rate is too coarse for INR and IDR. If it is down, a backup reference rate is used and marked as such |
+| Compare | `src/core/rule-engine.ts` | dates, names, cities, leave coverage and funds are computed in TypeScript, never by the model |
+| Timeline | `src/core/timeline.ts` | the same extracted facts become the chart, so every red mark points at a real finding |
+| Gate | `src/components/ResultView.tsx` | copying and the report download stay locked until the applicant approves |
 
-Safe failure: an unreadable balance never becomes a number — it becomes `NEEDS MANUAL CHECK`, with an input to supply the verified value and an instant re-run (cached extraction, no AI call).
+Safe failure: an unreadable balance never becomes a number. It becomes a "Needs you" finding with a field to enter the verified value, then an instant re-run that reuses the earlier reading and makes no AI call.
 
-Memory: language, region and a non-sensitive history (applicant name, status, score, provider) persist in `localStorage`. Documents, passport numbers and balances are never stored.
+Memory: language, region and a non sensitive history (name, status, score) are kept in `localStorage`. Documents, passport numbers and balances are never stored.
 
-## Eval suite
+## Design
 
-`npm run eval` runs 9 end-to-end scenarios (mocked FX endpoint, deterministic, offline):
+The design lives in `design/visagate.pen` (open it with [pen.dev](https://pen.dev)) with PNG exports in `design/exports/`. Two palettes are kept side by side as themes: Plum (shipped) and Rose Wine. The chart, the stamp and the gate band are the identity; red marks only real problems and green only real passes. Fonts are Bricolage Grotesque and Plus Jakarta Sans.
 
-| # | Scenario | Result |
+## Tests
+
+`npm test` runs everything, `npm run eval` runs the agent eval only.
+
+| # | Eval scenario | Result |
 |---|---|---|
 | S1 | Gap night, leave mismatch, name mismatch, unbooked city, blurred balance not guessed | pass |
-| S2 | Clean packet → `READY_TO_SUBMIT`, 100/100, live-FX verified | pass |
+| S2 | Clean packet is ready, 100 out of 100, live rate verified | pass |
 | S3 | Insufficient IDR funds judged on the converted EUR amount | pass |
-| S4 | Manual balance re-run without re-extracting | pass |
-| S5 | FX outage → degraded fallback rate, still completes | pass |
-| S6 | AI outage → deterministic fallback | pass |
-| S7 | Model-invented balance for blurred digits is rejected | pass |
-| S8 | Schema-invalid AI output is treated as failure | pass |
-| S9 | Scanned document with no AI is never guessed | pass |
+| S4 | Manual balance re-run without reading again | pass |
+| S5 | Exchange rate outage gives a backup rate and still completes | pass |
+| S6 | AI outage falls back to the deterministic parser | pass |
+| S7 | A balance invented for blurred digits is rejected | pass |
+| S8 | Schema invalid AI output is treated as a failure | pass |
+| S9 | A scanned document is never guessed when no AI is available | pass |
 
-`npm test` additionally covers the `/api/extract` function (provider fallthrough, no scans sent to text-only models).
+Plus 4 timeline tests (columns of the gap night, the short leave letter, the unbooked city, the funds bar) and 3 tests of `/api/extract` (provider fallthrough, scans never sent to text only models).
 
 ## Run locally
 
 ```bash
 npm install
-npm run dev          # UI only; AI extraction falls back to the deterministic parser
+npm run dev          # UI only; the AI step falls back to the deterministic parser
 cp .dev.vars.example .dev.vars   # add at least one provider key
-npm run dev:pages    # UI + /api/extract on Cloudflare Pages Functions
+npm run dev:pages    # UI and /api/extract on Cloudflare Pages Functions
 ```
 
-Provider order: OpenRouter → Gemini → DeepSeek → Groq (the last two are text-only and are skipped when the packet contains a scan or PDF). Keys live only in server-side env vars (`.dev.vars` locally, Pages → Settings → Environment variables in production).
+Provider order: OpenRouter, Gemini, DeepSeek, Groq. The last two are text only and are skipped when the packet contains a scan or PDF. Keys live only in server side variables (`.dev.vars` locally, Pages settings in production).
 
 ## Deploy
 
@@ -70,10 +77,10 @@ npx wrangler login
 npm run deploy
 ```
 
-Then add the provider key(s) as Pages secrets.
+Then add the provider key as a Pages secret.
 
 ## Limits
 
-- Daily-funds figures (€100/day Schengen etc.) are guideline values, not legal advice; consulates differ.
-- UI chrome is in English / Bahasa Indonesia / Hindi; findings and embassy-facing drafts are generated in English on purpose.
-- `/api/extract` has no rate limiting; add Cloudflare rate-limit rules before sharing the URL widely.
+- Daily funds figures (100 EUR a day for Schengen and so on) are guidelines, not legal advice. Consulates differ.
+- `/api/extract` has no rate limiting. Add a Cloudflare rate limit rule before sharing the URL widely.
+- Quotes under "Found in" come from your documents. Dates are shown as 13 Mar 2027, and everything else, hyphens included, is as your document wrote it.

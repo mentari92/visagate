@@ -47,32 +47,32 @@ export interface AuditOptions {
 const PLAN: Array<Pick<AgentStep, 'id' | 'label' | 'tool' | 'reason'>> = [
   {
     id: 'plan',
-    label: 'Plan the audit',
+    label: 'Planned the audit',
     tool: 'planner',
     reason: 'Decide which documents and checks apply before touching any data.',
   },
   {
     id: 'extract',
-    label: 'Extract structured facts with evidence quotes',
-    tool: 'AI extractor → deterministic parser fallback',
+    label: 'Read the documents',
+    tool: 'AI reader, then built in parser',
     reason: 'Turn documents into typed fields, each backed by a quote from the source.',
   },
   {
     id: 'verify',
-    label: 'Self-verify extraction against the sources',
-    tool: 'evidence verifier',
-    reason: 'Reject any claim (especially bank digits) that is not present in the documents.',
+    label: 'Checked its own reading',
+    tool: 'evidence check',
+    reason: 'Reject any claim, especially bank digits, that is not in the documents.',
   },
   {
     id: 'fx',
-    label: 'Convert bank balance to the destination currency',
-    tool: 'frankfurter.dev FX API',
-    reason: 'Funds must be compared in the currency of the daily-funds guideline.',
+    label: 'Converted the balance',
+    tool: 'frankfurter.dev',
+    reason: 'Funds are compared in the currency of the daily funds guideline.',
   },
   {
     id: 'crosscheck',
-    label: 'Cross-check documents and draft fixes',
-    tool: 'deterministic rule engine',
+    label: 'Compared everything',
+    tool: 'rule engine',
     reason: 'Dates, names, cities and funds are compared in code, never by the model.',
   },
 ]
@@ -143,7 +143,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   trace.finish(
     'plan',
     'done',
-    `${documents.length} document(s), ${PLAN.length - 1} checks queued: extract → verify → FX → cross-check`,
+    `${documents.length} ${documents.length === 1 ? 'document' : 'documents'}, ${PLAN.length - 1} checks queued`,
     t,
   )
 
@@ -156,7 +156,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   if (options.cached) {
     packet = structuredClone(options.cached.packet)
     provider = options.cached.provider
-    trace.finish('extract', 'done', `Reused cached extraction (${provider}) — no re-upload`, t)
+    trace.finish('extract', 'done', `Reused the earlier reading (${provider}), nothing uploaded again`, t)
   } else {
     let fallbackReason: string | null = null
     let extracted: ExtractedPacket | null = null
@@ -195,18 +195,18 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
           id: `unread-${doc.id}`,
           severity: 'manual_check',
           category: 'verification',
-          title: `${doc.filename} could not be read — Needs Manual Check`,
+          title: `${doc.filename} could not be read`,
           detail:
-            'This is a scanned/PDF/image document and the AI extractor is unavailable. VisaGate will not guess its contents.',
+            'This is a scan, PDF or image, and the AI reader is unavailable. VisaGate will not guess what it says.',
           evidence: [],
           suggestedAction:
-            'Retry when the AI extractor is available, or paste the document text into the editor.',
+            'Try again when the AI reader is back, or paste the document text into the editor.',
         })
       }
       trace.finish(
         'extract',
         'warning',
-        `AI extractor unavailable (${fallbackReason}). Recovered with deterministic parser.`,
+        `The AI reader was unavailable (${fallbackReason}). The built in parser read your documents.`,
         t,
       )
     }
@@ -234,7 +234,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   trace.finish(
     'verify',
     selfVerification.passed ? 'done' : 'warning',
-    `${selfVerification.verifiedWithEvidence}/${selfVerification.checkedFields} blocks evidence-backed, ${selfVerification.lowConfidenceFlags.length} flag(s)`,
+    `${selfVerification.verifiedWithEvidence} of ${selfVerification.checkedFields} backed by the text, ${selfVerification.lowConfidenceFlags.length} ${selfVerification.lowConfidenceFlags.length === 1 ? 'flag' : 'flags'}`,
     t,
   )
 
@@ -253,7 +253,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
       trace.finish(
         'fx',
         fxQuote.degraded ? 'warning' : 'done',
-        `${fxQuote.originalAmount} ${fxQuote.from} → ${fxQuote.convertedAmount} ${fxQuote.to} @ ${fxQuote.rate} (${fxQuote.source}, ${fxQuote.date})${fxQuote.degraded ? ' — DEGRADED' : ''}`,
+        `${fxQuote.originalAmount} ${fxQuote.from} is about ${fxQuote.convertedAmount} ${fxQuote.to} (rate ${fxQuote.rate}, ${fxQuote.source}, ${fxQuote.date})${fxQuote.degraded ? ', backup rate' : ''}`,
         t,
       )
     } catch (err) {
@@ -261,18 +261,18 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
         id: 'fx-unavailable',
         severity: 'manual_check',
         category: 'finances',
-        title: 'Currency conversion unavailable — Needs Manual Check',
+        title: 'The exchange rate is unavailable',
         detail: err instanceof Error ? err.message : String(err),
         evidence: [],
         suggestedAction: `Convert ${bank.currency} to ${guideline.currency} yourself and compare with the guideline.`,
       })
-      trace.finish('fx', 'error', 'FX lookup failed and no fallback rate exists for this pair', t)
+      trace.finish('fx', 'error', 'The rate lookup failed and no backup rate exists for this pair', t)
     }
   } else {
     trace.finish(
       'fx',
       'warning',
-      'Skipped — no verified balance. VisaGate refuses to guess financial figures.',
+      'Skipped, no verified balance. VisaGate does not guess money.',
       t,
     )
   }
@@ -287,7 +287,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   trace.finish(
     'crosscheck',
     issues > 0 ? 'warning' : 'done',
-    `${issues} issue(s), ${check.drafts.length} fix draft(s), ${check.tripNights} trip night(s)`,
+    `${issues} ${issues === 1 ? 'issue' : 'issues'}, ${check.drafts.length} ${check.drafts.length === 1 ? 'draft' : 'drafts'}`,
     t,
   )
 

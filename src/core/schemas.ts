@@ -143,7 +143,10 @@ export interface AgentStep {
 export interface FixDraft {
   id: string
   recipientType: 'hotel' | 'employer' | 'embassy_cover_letter'
+  /** Short name for a tab, such as "Hotel". */
   title: string
+  /** Who the draft is addressed to, such as the hotel's name. */
+  recipient: string
   subject: string
   body: string
 }

@@ -93,7 +93,7 @@ export async function convertCurrency(
         originalAmount: amount,
         convertedAmount: round2(amount * rate),
         degraded: true,
-        warning: `Live FX tool unavailable (${err instanceof Error ? err.message : 'network error'}). Recovered with conservative reference rate — verify before embassy submission.`,
+        warning: `The exchange rate service was unavailable (${err instanceof Error ? err.message : 'network error'}). A backup reference rate was used, so check the live rate before you submit.`,
       }
     }
 
