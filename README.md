@@ -16,9 +16,9 @@ No login. Run Sample A, B or C from the page, or paste or upload your own docume
 
 | Sample | What it shows |
 |---|---|
-| A, Schengen trip with problems | a night with no hotel, a leave letter 3 days short, a missing middle name, an unbooked Brussels, and a blurred balance the agent will not guess. Enter the balance and the check runs again instantly |
-| B, A clean packet | nothing to fix |
-| C, Jakarta to Paris | IDR converted to EUR through frankfurter.dev, funds below the daily guideline |
+| A, Schengen trip with problems (Lagos to Amsterdam and Paris) | a night with no hotel, a leave letter 3 days short, a misspelled name on the ticket, an unbooked Brussels, and a blurred naira balance the agent will not guess. Enter the balance and the check runs again instantly; naira is not on frankfurter.dev, so the second rate source answers |
+| B, A clean packet (Dubai to Zurich) | nothing to fix, with a dirham balance converted to EUR |
+| C, Jakarta to Paris | a balance written as `Rp 8.500.000,00` converted to EUR through frankfurter.dev, funds below the daily guideline |
 
 Two switches on the page pretend the exchange rate service or the AI reading step has failed, so the recovery paths can be seen live. The page itself is available in English, Bahasa Indonesia and Hindi. Findings and the emails stay in English because they are meant for hotels, employers and embassies.
 
@@ -32,7 +32,7 @@ plan, read, check its own reading, convert the balance, compare everything, appr
 |---|---|---|
 | Read | AI (OpenRouter, Gemini, DeepSeek or Groq through `functions/api/extract.ts`), validated with zod | falls back to a deterministic parser when the AI is down, unconfigured, or returns output that fails the schema |
 | Check its own reading | `src/core/verify.ts` | evidence quotes must appear in the source text. A balance whose digits are not in the statement is rejected, which stops a model from filling in blurred digits |
-| Convert | [frankfurter.dev](https://frankfurter.dev) | the API converts the amount, because its unit rate is too coarse for INR and IDR. If it is down, a backup reference rate is used and marked as such |
+| Convert | [frankfurter.dev](https://frankfurter.dev), then [currency-api](https://github.com/fawazahmed0/exchange-api) | frankfurter.dev (about 30 currencies) converts the amount first, because its unit rate is too coarse for IDR and INR. Any other currency, from any country, goes to currency-api (about 340 currencies, no key). If both are down, a backup reference rate for a few common currencies is used and marked as such; for the rest the check asks you to convert by hand |
 | Compare | `src/core/rule-engine.ts` | dates, names, cities, leave coverage and funds are computed in TypeScript, never by the model |
 | Timeline | `src/core/timeline.ts` | the same extracted facts become the chart, so every red mark points at a real finding |
 | Gate | `src/components/ResultView.tsx` | copying and the report download stay locked until the applicant approves |
@@ -65,7 +65,7 @@ The design lives in `design/visagate.pen` (open it with [pen.dev](https://pen.de
 | S8 | Schema invalid AI output is treated as a failure | pass |
 | S9 | A scanned document is never guessed when no AI is available | pass |
 
-Plus 4 timeline tests (columns of the gap night, the short leave letter, the unbooked city, the funds bar) and 5 tests of `/api/extract` (provider fallthrough, model chain, rate limit, scans never sent to text only models).
+Plus 4 timeline tests (columns of the gap night, the short leave letter, the unbooked city, the funds bar), 5 tests of `/api/extract` (provider fallthrough, model chain, rate limit, scans never sent to text only models), and unit tests for currency detection, amount parsing (`Rp 8.500.000,00`, `3,80,400`, `5,800.00`) and the second rate source (a currency frankfurter.dev does not list, the mirror, a total failure).
 
 ## Run locally
 

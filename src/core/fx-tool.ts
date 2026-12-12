@@ -11,6 +11,7 @@ const FALLBACK_TO_EUR: Record<string, number> = {
   SGD: 0.69,
   AUD: 0.6,
   JPY: 0.0061,
+  AED: 0.25,
 }
 
 export interface FxLookupOptions {
@@ -44,40 +45,9 @@ export async function convertCurrency(
 
   try {
     if (options.simulateFailure) {
-      throw new Error('Simulated frankfurter.dev network timeout')
+      throw new Error('Simulated exchange rate network timeout')
     }
-
-    // Ask the API to convert the amount: the quoted unit rate is rounded to ~4 significant
-    // digits (INR->EUR comes back as 0.01), which is too coarse to multiply by a balance.
-    const url = `https://api.frankfurter.dev/v1/latest?amount=${encodeURIComponent(String(amount))}&base=${encodeURIComponent(from)}&symbols=${encodeURIComponent(to)}`
-    const response = await doFetch(url, {
-      headers: { Accept: 'application/json' },
-    })
-
-    if (!response.ok) {
-      throw new Error(`FX API HTTP ${response.status}`)
-    }
-
-    const data = (await response.json()) as {
-      date?: string
-      rates?: Record<string, number>
-    }
-
-    const converted = data.rates?.[to]
-    if (typeof converted !== 'number' || !Number.isFinite(converted) || converted < 0) {
-      throw new Error(`Rate ${from}->${to} missing from FX response`)
-    }
-
-    return {
-      from,
-      to,
-      rate: amount > 0 ? Number((converted / amount).toPrecision(6)) : 0,
-      date: data.date ?? new Date().toISOString().slice(0, 10),
-      source: 'frankfurter.dev',
-      originalAmount: amount,
-      convertedAmount: round2(converted),
-      degraded: false,
-    }
+    return await liveQuote(amount, from, to, doFetch)
   } catch (err) {
     // Graceful recovery: compute approximate conversion via reference table and mark degraded
     const fromInEur = FALLBACK_TO_EUR[from]
@@ -101,6 +71,86 @@ export async function convertCurrency(
       `Currency conversion failed for ${from}->${to}: ${err instanceof Error ? err.message : String(err)}`,
     )
   }
+}
+
+async function liveQuote(amount: number, from: string, to: string, doFetch: typeof fetch): Promise<FxQuote> {
+  try {
+    return await frankfurterQuote(amount, from, to, doFetch)
+  } catch (primary) {
+    // frankfurter.dev lists about 30 currencies (the ECB set). Any other pair goes to a second live source.
+    try {
+      return await currencyApiQuote(amount, from, to, doFetch)
+    } catch (secondary) {
+      throw new Error(`${errorText(primary)}; ${errorText(secondary)}`)
+    }
+  }
+}
+
+async function frankfurterQuote(amount: number, from: string, to: string, doFetch: typeof fetch): Promise<FxQuote> {
+  // Ask the API to convert the amount: the quoted unit rate is rounded to ~4 significant
+  // digits (INR->EUR comes back as 0.01), which is too coarse to multiply by a balance.
+  const url = `https://api.frankfurter.dev/v1/latest?amount=${encodeURIComponent(String(amount))}&base=${encodeURIComponent(from)}&symbols=${encodeURIComponent(to)}`
+  const response = await doFetch(url, { headers: { Accept: 'application/json' } })
+  if (!response.ok) throw new Error(`frankfurter.dev HTTP ${response.status}`)
+
+  const data = (await response.json()) as { date?: string; rates?: Record<string, number> }
+  const converted = data.rates?.[to]
+  if (typeof converted !== 'number' || !Number.isFinite(converted) || converted < 0) {
+    throw new Error(`frankfurter.dev has no ${from} to ${to} rate`)
+  }
+
+  return {
+    from,
+    to,
+    rate: amount > 0 ? Number((converted / amount).toPrecision(6)) : 0,
+    date: data.date ?? new Date().toISOString().slice(0, 10),
+    source: 'frankfurter.dev',
+    originalAmount: amount,
+    convertedAmount: round2(converted),
+    degraded: false,
+  }
+}
+
+// Daily rates for about 340 currencies, no API key. The second address is the same data on another host.
+const CURRENCY_API_URLS = [
+  'https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies',
+  'https://latest.currency-api.pages.dev/v1/currencies',
+]
+
+async function currencyApiQuote(amount: number, from: string, to: string, doFetch: typeof fetch): Promise<FxQuote> {
+  const base = from.toLowerCase()
+  const quote = to.toLowerCase()
+  let lastError = 'currency-api unreachable'
+
+  for (const root of CURRENCY_API_URLS) {
+    try {
+      const response = await doFetch(`${root}/${encodeURIComponent(base)}.json`, { headers: { Accept: 'application/json' } })
+      if (!response.ok) throw new Error(`currency-api HTTP ${response.status}`)
+      const data = (await response.json()) as { date?: string } & Record<string, unknown>
+      const table = data[base]
+      const rate = table && typeof table === 'object' ? (table as Record<string, unknown>)[quote] : undefined
+      if (typeof rate !== 'number' || !Number.isFinite(rate) || rate < 0) {
+        throw new Error(`currency-api has no ${from} to ${to} rate`)
+      }
+      return {
+        from,
+        to,
+        rate: Number(rate.toPrecision(6)),
+        date: data.date ?? new Date().toISOString().slice(0, 10),
+        source: 'currency-api',
+        originalAmount: amount,
+        convertedAmount: round2(amount * rate),
+        degraded: false,
+      }
+    } catch (err) {
+      lastError = errorText(err)
+    }
+  }
+  throw new Error(lastError)
+}
+
+function errorText(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
 function round2(n: number): number {

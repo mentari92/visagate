@@ -31,6 +31,7 @@ Rules:
 - "evidence" MUST be a short verbatim quote (max 200 chars) copied from the document the fields came from.
 - If a section's document is absent, use null for that section. Use null for any single field you cannot read.
 - Bank balance: if the digits are blurred, masked, cropped, or otherwise not fully legible, set unreadable=true, closingBalance=null and put the visible text in rawBalanceText. NEVER estimate, infer, or fill in missing digits.
+- Currency: bankStatement.currency is the 3 letter ISO 4217 code of the balance (for example IDR, USD, NGN, AED). Convert a symbol or a word such as "Rp" or "rupiah" to its code. The account can be in any country's currency.
 - "confidence" is your honest 0-1 certainty for the block.
 - hotels: one entry per booking. flight.arrivalDateHome is the date the return flight lands.
 - destinationRegion: one of schengen, uk, japan, us, other.

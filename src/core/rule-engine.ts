@@ -269,7 +269,7 @@ export function runDeterministicCrossCheck(
         severity: 'warning',
         category: 'identity',
         title: `Your name differs on ${n} ${plural(n, 'document', 'documents')}`,
-        detail: `${discrepancies.join('. ')}. Your passport and cover letter say "${canonicalName}". A missing middle name can trigger a manual review.`,
+        detail: `${discrepancies.join('. ')}. Your passport and cover letter say "${canonicalName}". A different spelling or a missing name can trigger a manual review.`,
         evidence,
         suggestedAction:
           'Add one line to the cover letter explaining the name, or ask the airline to match your passport.',

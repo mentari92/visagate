@@ -31,7 +31,7 @@ function fxFetch(rates: Record<string, number>): typeof fetch {
   }) as typeof fetch
 }
 
-const FX = fxFetch({ INR: 0.0105, IDR: 0.000055 })
+const FX = fxFetch({ NGN: 0.00067, AED: 0.25, IDR: 0.000055 })
 
 const ids = (r: AuditResult, severity?: string) =>
   r.findings.filter((f) => !severity || f.severity === severity).map((f) => f.id)
@@ -84,13 +84,13 @@ describe('VisaGate agent eval', () => {
       fetchImpl: FX,
       llmExtract: llm,
       cached: { packet: first.packet, provider: first.providerUsed },
-      manualBalance: { amount: 380400, currency: 'inr' },
+      manualBalance: { amount: 3200000, currency: 'ngn' },
     })
 
     expect(llm).not.toHaveBeenCalled()
     expect(ids(second)).not.toContain('bank-unreadable')
     expect(ids(second)).toContain('bank-pass')
-    expect(second.fxQuote?.convertedAmount).toBe(3994.2)
+    expect(second.fxQuote?.convertedAmount).toBe(2144)
     // Unrelated red flags are untouched by the manual entry.
     expect(ids(second)).toContain('gap-night')
     expect(second.overallStatus).toBe('RED_FLAGS_FOUND')
@@ -129,7 +129,7 @@ describe('VisaGate agent eval', () => {
       const packet = extractPacketDeterministically(docs)
       packet.bankStatement = {
         ...packet.bankStatement!,
-        closingBalance: 380400, // the model "filled in" the blur
+        closingBalance: 3200000, // the model "filled in" the blur
         unreadable: false,
         confidence: 0.9,
       }

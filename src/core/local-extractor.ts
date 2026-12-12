@@ -1,3 +1,4 @@
+import { detectCurrency, parseAmount } from './currencies'
 import type { DocumentInput, ExtractedPacket } from './schemas'
 
 /**
@@ -84,15 +85,8 @@ export function extractPacketDeterministically(
   let closingBalance: number | null = null
   let currency: string | null = null
   if (rawBalanceLine) {
-    const curMatch = /\b(INR|IDR|EUR|USD|GBP|SGD|AUD|JPY)\b/i.exec(rawBalanceLine)
-    currency = curMatch ? curMatch[1].toUpperCase() : null
-    if (!isBlurred) {
-      const numMatch = rawBalanceLine.match(/[\d,]+(?:\.\d+)?/)
-      if (numMatch) {
-        const parsed = Number(numMatch[0].replace(/,/g, ''))
-        if (Number.isFinite(parsed)) closingBalance = parsed
-      }
-    }
+    currency = detectCurrency(rawBalanceLine)
+    if (!isBlurred) closingBalance = parseAmount(rawBalanceLine)
   }
 
   const applicantName =

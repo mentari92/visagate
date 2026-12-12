@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Footer } from './components/Footer'
 import { Hero } from './components/Hero'
 import { LoadingView } from './components/LoadingView'
@@ -25,6 +25,7 @@ function App() {
   const [result, setResult] = useState<AuditResult | null>(null)
   const [approved, setApproved] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const scrollToWorkbench = useRef(false)
   const samples = useSamples()
 
   const copy = COPY[memory.language]
@@ -32,6 +33,12 @@ function App() {
   useEffect(() => {
     document.documentElement.lang = memory.language
   }, [memory.language])
+
+  useEffect(() => {
+    if (!scrollToWorkbench.current || result || running) return
+    scrollToWorkbench.current = false
+    document.getElementById('workbench')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [result, running])
 
   const updateMemory = (patch: (m: Memory) => Partial<Memory>) =>
     setMemory((prev) => {
@@ -85,7 +92,10 @@ function App() {
     setResult(null)
     setSteps([])
     setApproved(false)
-    window.scrollTo({ top: 0 })
+    setError(null)
+    setDocuments([])
+    setRequest('')
+    scrollToWorkbench.current = true
   }
 
   const setLanguage = (language: LanguageCode) => updateMemory(() => ({ language }))
@@ -128,6 +138,7 @@ function App() {
         <ResultView
           copy={copy}
           nav={resultNav}
+          lang={memory.language}
           result={result}
           steps={running ? steps : result.steps}
           history={memory.history}
@@ -142,6 +153,7 @@ function App() {
             })
           }
           onClearHistory={() => updateMemory(() => ({ history: [] }))}
+          onNewAudit={newAudit}
         />
         <Footer copy={copy} showPrivacy />
       </div>

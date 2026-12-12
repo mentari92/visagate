@@ -8,8 +8,8 @@ export interface ExtractionVerification {
 
 const squash = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
-// "3,80,400" / "485 000" / "485,000" -> "380400" / "485000"
-const collapseDigitGroups = (s: string) => s.replace(/(?<=\d)[,\s](?=\d)/g, '')
+// "3,80,400" / "485 000" / "485,000" / "8.500.000,00" -> "380400" / "485000" / "485000" / "850000000"
+const collapseDigitGroups = (s: string) => s.replace(/(?<=\d)[.,\s](?=\d)/g, '')
 
 /**
  * Self-verification pass for LLM-produced extractions: every claim must be traceable

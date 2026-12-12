@@ -1,10 +1,11 @@
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { ManualBalance } from '../core/agent'
+import { CURRENCY_CODES, currencyName, isCurrencyCode, parseAmount } from '../core/currencies'
 import { formatDates } from '../core/format'
 import type { Copy } from '../core/i18n'
 import type { HistoryEntry } from '../core/memory'
 import { buildReportMarkdown } from '../core/report'
-import type { AgentStep, AuditFinding, AuditResult } from '../core/schemas'
+import type { AgentStep, AuditFinding, AuditResult, LanguageCode } from '../core/schemas'
 import { buildTimeline } from '../core/timeline'
 import { joinCities, MARK_TONE, orderFindings, type Mark, type OrderedFindings } from '../lib/findings'
 import { TimelineChart } from './TimelineChart'
@@ -104,11 +105,13 @@ function MarkDot({ mark, size = 'size-[34px] text-base' }: { mark: Mark; size?: 
 
 function BalanceForm({
   copy,
+  lang,
   defaultCurrency,
   disabled,
   onSubmit,
 }: {
   copy: Copy
+  lang: LanguageCode
   defaultCurrency: string
   disabled: boolean
   onSubmit: (m: ManualBalance) => void
@@ -117,14 +120,15 @@ function BalanceForm({
   const [currency, setCurrency] = useState(defaultCurrency)
   const amountId = useId()
   const currencyId = useId()
-  const value = Number(amount.replace(/[,\s]/g, ''))
-  const valid = amount.trim() !== '' && Number.isFinite(value) && value >= 0 && currency.length === 3
+  const currencyListId = useId()
+  const value = parseAmount(amount)
+  const valid = value !== null && value >= 0 && isCurrencyCode(currency)
   return (
     <form
       className="flex flex-wrap items-end gap-3 pt-3"
       onSubmit={(e) => {
         e.preventDefault()
-        if (valid) onSubmit({ amount: value, currency })
+        if (valid && value !== null) onSubmit({ amount: value, currency })
       }}
     >
       <div className="flex min-w-48 flex-1 flex-col gap-1.5">
@@ -146,10 +150,20 @@ function BalanceForm({
         </label>
         <input
           id={currencyId}
+          list={currencyListId}
           value={currency}
           onChange={(e) => setCurrency(e.target.value.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3))}
-          className="h-11 w-20 rounded-[4px] border-[1.5px] border-check bg-paper px-3 text-center text-sm font-bold"
+          autoComplete="off"
+          spellCheck={false}
+          className="h-11 w-24 rounded-[4px] border-[1.5px] border-check bg-paper px-3 text-center text-sm font-bold"
         />
+        <datalist id={currencyListId}>
+          {CURRENCY_CODES.map((code) => (
+            <option key={code} value={code}>
+              {currencyName(code, lang)}
+            </option>
+          ))}
+        </datalist>
       </div>
       <button
         type="submit"
@@ -167,6 +181,7 @@ function FindingRow({
   mark,
   copy,
   defaultCurrency,
+  lang,
   running,
   onRerun,
 }: {
@@ -174,6 +189,7 @@ function FindingRow({
   mark: Mark | undefined
   copy: Copy
   defaultCurrency: string
+  lang: LanguageCode
   running: boolean
   onRerun: (m: ManualBalance) => void
 }) {
@@ -207,7 +223,7 @@ function FindingRow({
           </p>
         )}
         {f.fieldKey === 'bankStatement.closingBalance' && (
-          <BalanceForm copy={copy} defaultCurrency={defaultCurrency} disabled={running} onSubmit={onRerun} />
+          <BalanceForm copy={copy} lang={lang} defaultCurrency={defaultCurrency} disabled={running} onSubmit={onRerun} />
         )}
       </div>
     </li>
@@ -317,6 +333,7 @@ function Drafts({ result, marks, approved, copy }: { result: AuditResult; marks:
 
 interface Props {
   copy: Copy
+  lang: LanguageCode
   nav: ReactNode
   result: AuditResult
   steps: AgentStep[]
@@ -326,9 +343,10 @@ interface Props {
   onApprove: () => void
   onRerun: (m: ManualBalance) => void
   onClearHistory: () => void
+  onNewAudit: () => void
 }
 
-export function ResultView({ copy, nav, result, steps, history, approved, running, onApprove, onRerun, onClearHistory }: Props) {
+export function ResultView({ copy, lang, nav, result, steps, history, approved, running, onApprove, onRerun, onClearHistory, onNewAudit }: Props) {
   const ordered = orderFindings(result.findings)
   const model = buildTimeline(result.packet, result.findings, result.fxQuote)
   const issues = ordered.sorted.filter((f) => ordered.marks[f.id])
@@ -386,7 +404,8 @@ export function ResultView({ copy, nav, result, steps, history, approved, runnin
                 f={f}
                 mark={ordered.marks[f.id]}
                 copy={copy}
-                defaultCurrency={result.packet.bankStatement?.currency ?? 'INR'}
+                lang={lang}
+                defaultCurrency={result.packet.bankStatement?.currency ?? ''}
                 running={running}
                 onRerun={onRerun}
               />
@@ -459,6 +478,18 @@ export function ResultView({ copy, nav, result, steps, history, approved, runnin
       </section>
 
       {result.drafts.length > 0 && <Drafts key={result.id} result={result} marks={ordered.marks} approved={approved} copy={copy} />}
+
+      <section className="border-t border-line">
+        <div className="mx-auto flex max-w-[1440px] justify-center px-5 py-10 md:px-12 xl:px-20">
+          <button
+            type="button"
+            onClick={onNewAudit}
+            className="min-h-12 rounded-[4px] border-[1.5px] border-ink px-6 text-[15px] font-extrabold hover:bg-ink hover:text-page"
+          >
+            {copy.newAudit}
+          </button>
+        </div>
+      </section>
     </>
   )
 }

@@ -52,7 +52,7 @@ describe('POST /api/extract', () => {
 
     expect(res.status).toBe(200)
     expect(body.provider).toBe('deepseek:deepseek-chat')
-    expect(body.packet.applicantName).toBe('Meera Nair')
+    expect(body.packet.applicantName).toBe('Karim Haddad')
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 

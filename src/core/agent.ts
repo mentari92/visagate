@@ -66,7 +66,7 @@ const PLAN: Array<Pick<AgentStep, 'id' | 'label' | 'tool' | 'reason'>> = [
   {
     id: 'fx',
     label: 'Converted the balance',
-    tool: 'frankfurter.dev',
+    tool: 'frankfurter.dev and currency-api',
     reason: 'Funds are compared in the currency of the daily funds guideline.',
   },
   {

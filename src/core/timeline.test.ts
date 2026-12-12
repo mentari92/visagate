@@ -37,8 +37,8 @@ describe('packet timeline', () => {
 
   it('shows no problem bars for a clean packet', () => {
     const fx: FxQuote = {
-      from: 'INR', to: 'EUR', rate: 0.0105, date: '2027-01-01', source: 'frankfurter.dev',
-      originalAmount: 485000, convertedAmount: 5092.5, degraded: false,
+      from: 'AED', to: 'EUR', rate: 0.25, date: '2027-01-01', source: 'frankfurter.dev',
+      originalAmount: 21500, convertedAmount: 5375, degraded: false,
     }
     const { model } = build('schengen-clean', fx)
 

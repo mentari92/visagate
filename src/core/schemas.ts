@@ -102,7 +102,7 @@ export interface FxQuote {
   to: string
   rate: number
   date: string
-  source: 'frankfurter.dev' | 'reference-fallback' | 'same-currency'
+  source: 'frankfurter.dev' | 'currency-api' | 'reference-fallback' | 'same-currency'
   originalAmount: number
   convertedAmount: number
   degraded: boolean
