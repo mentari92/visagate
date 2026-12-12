@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { extractPacketDeterministically } from '../../src/core/local-extractor'
 import { SAMPLE_PRESETS } from '../../src/core/samples'
 import type { DocumentInput } from '../../src/core/schemas'
@@ -22,6 +22,17 @@ const openAiReply = (content: string) =>
   new Response(JSON.stringify({ choices: [{ message: { content } }] }), { status: 200 })
 
 afterEach(() => vi.unstubAllGlobals())
+
+const cacheStore = new Map<string, Response>()
+beforeEach(() => {
+  cacheStore.clear()
+  vi.stubGlobal('caches', {
+    default: {
+      match: async (req: Request) => cacheStore.get(req.url)?.clone(),
+      put: async (req: Request, res: Response) => void cacheStore.set(req.url, res),
+    },
+  })
+})
 
 describe('POST /api/extract', () => {
   it('returns 503 when no provider is configured', async () => {
@@ -60,6 +71,27 @@ describe('POST /api/extract', () => {
     expect(res.status).toBe(200)
     expect(models).toEqual(['free/one:free', 'paid/two'])
     expect(body.provider).toBe('openrouter:paid/two')
+  })
+
+  it('rate limits one IP after 12 reads and leaves other IPs alone', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => openAiReply(JSON.stringify(validPacket))))
+    const asIp = (ip: string) =>
+      onRequestPost({
+        request: new Request('http://localhost/api/extract', {
+          method: 'POST',
+          headers: { 'CF-Connecting-IP': ip },
+          body: JSON.stringify({ documents: docs, userRequest: 'audit' }),
+        }),
+        env: { OPENROUTER_API_KEY: 'k', OPENROUTER_MODEL: 'one/model' },
+      } as unknown as Ctx)
+
+    for (let i = 0; i < 12; i++) expect((await asIp('1.1.1.1')).status).toBe(200)
+    const blocked = await asIp('1.1.1.1')
+    expect(blocked.status).toBe(429)
+    expect(Number(blocked.headers.get('Retry-After'))).toBeGreaterThan(0)
+    const blockedBody = (await blocked.json()) as { error: string }
+    expect(blockedBody.error).toMatch(/Too many AI reads/)
+    expect((await asIp('2.2.2.2')).status).toBe(200)
   })
 
   it('never sends scans or PDFs to text-only providers', async () => {

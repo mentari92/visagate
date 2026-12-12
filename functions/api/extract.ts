@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DocumentInputSchema, ExtractedPacketSchema, type DocumentInput } from '../../src/core/schemas'
+import { takeRead } from './_rate-limit'
 
 interface Env {
   OPENROUTER_API_KEY?: string
@@ -159,6 +160,16 @@ export const onRequestPost: PagesFunction<Env> = async ({ request, env }) => {
   }
   const { documents, userRequest } = parsedBody
   const withVision = hasBinary(documents)
+
+  const read = await takeRead(request, caches.default)
+  if (!read.allowed) {
+    const res = json(
+      { error: `Too many AI reads from this connection. Try again in ${Math.ceil(read.retryAfterSeconds / 60)} min.` },
+      429,
+    )
+    res.headers.set('Retry-After', String(read.retryAfterSeconds))
+    return res
+  }
 
   const providers: Array<{ name: string; run: () => Promise<string> }> = []
   if (env.OPENROUTER_API_KEY) {

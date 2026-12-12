@@ -6,6 +6,10 @@ Hackathon track: PS-04, Open innovation.
 
 Live: https://visagate.mentarich.com (backup: https://visagate-5z4.pages.dev)
 
+![VisaGate result for Sample A: the packet on one timeline, with five numbered findings](docs/screenshots/result.png)
+
+Landing page: [docs/screenshots/landing.png](docs/screenshots/landing.png). Phone layout: [docs/screenshots/result-mobile.png](docs/screenshots/result-mobile.png).
+
 ## Try it
 
 No login. Run Sample A, B or C from the page, or paste or upload your own documents (TXT, PDF, JPG, PNG).
@@ -35,7 +39,11 @@ plan, read, check its own reading, convert the balance, compare everything, appr
 
 Safe failure: an unreadable balance never becomes a number. It becomes a "Needs you" finding with a field to enter the verified value, then an instant re-run that reuses the earlier reading and makes no AI call.
 
-Memory: language, region and a non sensitive history (name, status, score) are kept in `localStorage`. Documents, passport numbers and balances are never stored.
+Memory: language, region and a non sensitive history (name, status, score) are kept in `localStorage`. Documents, passport numbers and balances are never saved in the browser.
+
+Privacy: VisaGate does not store documents. The AI reading step sends them to OpenRouter and the model provider behind it. Free models can log prompts, so use a paid model (set `OPENROUTER_MODEL`) for real passports and bank statements.
+
+Limits: `/api/extract` allows 12 AI reads per 10 minutes per IP address (a counter in the Cloudflare edge cache, `functions/api/_rate-limit.ts`), and the OpenRouter key has a hard $1 spend cap.
 
 ## Design
 
@@ -57,7 +65,7 @@ The design lives in `design/visagate.pen` (open it with [pen.dev](https://pen.de
 | S8 | Schema invalid AI output is treated as a failure | pass |
 | S9 | A scanned document is never guessed when no AI is available | pass |
 
-Plus 4 timeline tests (columns of the gap night, the short leave letter, the unbooked city, the funds bar) and 4 tests of `/api/extract` (provider fallthrough, model chain, scans never sent to text only models).
+Plus 4 timeline tests (columns of the gap night, the short leave letter, the unbooked city, the funds bar) and 5 tests of `/api/extract` (provider fallthrough, model chain, rate limit, scans never sent to text only models).
 
 ## Run locally
 
