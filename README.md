@@ -90,5 +90,27 @@ Then add the provider key as a Pages secret.
 ## Limits
 
 - Daily funds figures (100 EUR a day for Schengen and so on) are guidelines, not legal advice. Consulates differ.
-- `/api/extract` has no rate limiting. Add a Cloudflare rate limit rule before sharing the URL widely.
+- `/api/extract` allows 12 AI reads per 10 minutes per IP address. The counter lives in the edge cache of each Cloudflare data centre, so it is approximate, not global.
 - Quotes under "Found in" come from your documents. Dates are shown as 13 Mar 2027, and everything else, hyphens included, is as your document wrote it.
+- Photos must be JPG, PNG or PDF, up to 4 MB each. HEIC photos from an iPhone should be exported as JPG first.
+- The funds guideline covers five destination groups (Schengen, UK, Japan, US, other). The bank balance can be in any currency.
+
+## Built with
+
+| Part | What |
+|---|---|
+| App | React 19, TypeScript, Vite, Tailwind CSS 4, zod (schemas and checking the model's output) |
+| Server | Cloudflare Pages and one Pages Function (`functions/api/extract.ts`), wrangler |
+| AI models | OpenRouter: `meta/muse-ember-1.1:free`, `openrouter/free`, `google/gemini-2.5-flash-lite`. Gemini, DeepSeek and Groq are optional direct providers |
+| Exchange rates | [frankfurter.dev](https://frankfurter.dev) and [currency-api](https://github.com/fawazahmed0/exchange-api) |
+| Tests and checks | vitest, oxlint, TypeScript |
+| Fonts | Bricolage Grotesque and Plus Jakarta Sans through Fontsource |
+| Design | pen.dev (`design/visagate.pen`) |
+
+## How AI coding assistants were used
+
+This is a solo entry. I planned the idea before the hackathon started (notes written on 11 Dec, before kickoff); the code was written after the start, and the commit history begins on 11 Dec at 23:38 WITA.
+
+Most of the code, tests, copy and deployment steps were written by Claude (Anthropic) through the omp coding agent, working in my project folder while I directed it. My part: choosing the problem and the product rules (the AI reads, code decides, nothing is exported without approval), choosing the design direction, deciding the privacy wording and the sample documents, trying the live app with made up documents, and deciding what to change. The agent proposed and wrote the implementation, ran the type checks and tests, and deployed to Cloudflare. No image generator was used; the design was made in pen.dev.
+
+The AI inside the product is separate from this: it only reads the documents (`functions/api/extract.ts`), and everything it returns is validated and checked in code before any finding is shown.
